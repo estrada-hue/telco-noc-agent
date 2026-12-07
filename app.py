@@ -12,9 +12,13 @@ st.set_page_config(page_title="NOC Copilot - Agente TELCO", page_icon="📡", la
 st.title("📡 Agente IA de Operaciones TELCO (NOC Copilot)")
 st.caption("Diagnóstico autónomo de enrutamiento IP/OSPF y redes de acceso óptico GPON")
 
+# Lectura segura solo en el servidor (nunca se envía al navegador)
+api_key = st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+
 with st.sidebar:
     st.header("Configuración del Despliegue")
-    api_key = st.text_input("Gemini API Key", type="password", value=os.getenv("GEMINI_API_KEY", ""))
+    st.success("API Key configurada de forma segura en el servidor")
+    modelo = st.selectbox("Modelo Gemini", ["gemini-3.5-flash-lite", "gemini-3.5-flash"])
     st.markdown("---")
     st.markdown("**Inventario Activo en Topología:**")
     st.code("Router Core: RTR-CORE-UIO01\nOLT Acceso: OLT-GPON-04 (Puerto 0/1/1)")
@@ -41,28 +45,31 @@ for msg in st.session_state.mensajes:
 
 if prompt := st.chat_input("Describe la alarma o incidente de red..."):
     if not api_key:
-        st.error("Ingresa tu GEMINI_API_KEY en el panel izquierdo para iniciar el agente.")
+        st.error("Falta configurar GEMINI_API_KEY en los Secrets de Streamlit.")
         st.stop()
 
     st.session_state.mensajes.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key.strip())
     herramientas = [consultar_estado_router, verificar_enlace_gpon, generar_ticket_remediacion]
 
     with st.chat_message("assistant"):
-        with st.status("Analizando incidente y ejecutando herramientas de red...", expanded=True) as status:
-            response = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    tools=herramientas,
-                    temperature=0.1,
-                ),
-            )
-            status.update(label="Diagnóstico y triaje completados", state="complete", expanded=False)
+        try:
+            with st.status("Analizando incidente y ejecutando herramientas de red...", expanded=True) as status:
+                response = client.models.generate_content(
+                    model=modelo,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        tools=herramientas,
+                        temperature=0.1,
+                    ),
+                )
+                status.update(label="Diagnóstico y triaje completados", state="complete", expanded=False)
 
-        st.markdown(response.text)
-        st.session_state.mensajes.append({"role": "assistant", "content": response.text})
+            st.markdown(response.text)
+            st.session_state.mensajes.append({"role": "assistant", "content": response.text})
+        except Exception as e:
+            st.error(f"Error de conexión con la API: {e}")
