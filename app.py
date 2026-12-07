@@ -54,7 +54,7 @@ if prompt := st.chat_input("Describe la alarma o incidente de red..."):
     with st.chat_message("assistant"):
         with st.status("Analizando incidente y ejecutando herramientas de red...", expanded=True) as status:
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_PROMPT,
